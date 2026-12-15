@@ -100,8 +100,8 @@ function birdView(b) {
     <div class="seenbtn" id="seenbtn"></div>
     <div class="pics">${photos || '<span class="muted">No photo</span>'}</div>
     ${b.sexes_look_alike ? '<div class="muted">Males and females look alike.</div>' : ""}
-    ${calls ? `<h3>Its call</h3>${calls}` : ""}
-    <dl>${fact("Habitat", n.habitat)}${fact("Diet", n.diet)}${fact("Social life", n.social)}${fact("Fun fact", n.fun_fact)}
+    ${calls ? `<h3>Its call</h3>${n.call ? `<p class="calltext">${esc(n.call)}</p>` : ""}${calls}` : ""}
+    <dl>${calls ? "" : fact("Call", n.call)}${fact("Habitat", n.habitat)}${fact("Diet", n.diet)}${fact("Social life", n.social)}${fact("Fun fact", n.fun_fact)}
       ${s ? `<dt>When it's here</dt><dd>${esc(s.summary)}${st ? ` · <b>${STATUS_TEXT[st]}</b>` : ""}</dd>` : ""}
       <dt>Conservation</dt><dd>Worldwide: ${cons(c.worldwide_iucn)} · Australia: ${cons(c.australia_epbc)} · Tasmania: ${cons(c.tasmania)}
       ${c.listed_subspecies ? `<br><span class="muted">The listing is for the ${esc(c.listed_subspecies)}.</span>` : ""}</dd></dl>
