@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#2f6b4f">
+<title>Birds</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<nav class="topnav" id="nav"></nav>
+<div class="wrap" id="view"></div>
+<script src="birds_data.js"></script>
+<script src="app.js"></script>
+<script>
+const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+const MONTH = new Date().getMonth();
+const MONTH_NAME = new Date().toLocaleString("en-AU", { month: "long" });
+const THREATENED = ["Vulnerable", "Endangered", "Critically Endangered"];
+const STATUS_TEXT = { arriving: "Arriving soon", arrived: "Just arrived",
+                      leaving: "Leaving or going quiet soon", here: "Here now", away: "Away now" };
+const birds = BIRDS.birds;
+const bySlug = Object.fromEntries(birds.map((b) => [b.slug, b]));
+const view = document.getElementById("view");
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function status(s) {
+  if (!s || (s.kind !== "summer" && s.kind !== "winter")) return null;
+  const m = MONTH;
+  if (s.present[m]) {
+    if (m === s.leave || (m + 1) % 12 === s.leave) return "leaving";
+    if (m === s.arrive || m === (s.arrive + 1) % 12) return "arrived";
+    return "here";
+  }
+  return (s.arrive - m + 12) % 12 <= 2 ? "arriving" : "away";
+}
+const thumb = (b) => b.photos[0] ? `<img src="${esc(b.photos[0].url)}" alt="" loading="lazy">` : "<img alt=''>";
+const card = (b, line) => `<a class="bcard" href="#/bird/${b.slug}">${thumb(b)}
+  <div class="t"><b>${esc(b.common)}</b><span class="s">${esc(line ?? b.sci)}</span></div></a>`;
+function badges(b) {
+  let h = "";
+  if (b.endemic) h += '<span class="badge">Tasmanian endemic</span>';
+  if (b.introduced_from) h += `<span class="badge intro">Introduced from ${esc(b.introduced_from)}</span>`;
+  if (b.threatened) h += '<span class="badge threat">Threatened</span>';
+  return h;
+}
+
+// ---------- the list ----------
+const filters = { q: "", endemic: false, threatened: false, season: false };
+function listView() {
+  document.title = "Birds";
+  view.innerHTML = `<h1>Birds of ${esc(BIRDS.location)}</h1>
+    <p class="sub">Most often seen first.</p>
+    <input type="search" id="q" placeholder="Search by name or family…" value="${esc(filters.q)}">
+    <div class="chips">
+      <button class="chip" data-f="endemic">Tasmanian endemics</button>
+      <button class="chip" data-f="threatened">Threatened</button>
+      <button class="chip" data-f="season">Visitors here now</button>
+    </div>
+    <p class="muted" id="n"></p><div class="grid" id="grid"></div>`;
+  const draw = () => {
+    const q = filters.q.trim().toLowerCase();
+    const shown = birds.filter((b) =>
+      (!q || (b.common + " " + b.sci + " " + b.family).toLowerCase().includes(q)) &&
+      (!filters.endemic || b.endemic) && (!filters.threatened || b.threatened) &&
+      (!filters.season || ["here", "arrived", "leaving"].includes(status(b.season))));
+    document.getElementById("n").textContent = `${shown.length} birds`;
+    document.getElementById("grid").innerHTML = shown.map((b) => card(b)).join("");
+    view.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", filters[c.dataset.f]));
+  };
+  document.getElementById("q").oninput = (e) => { filters.q = e.target.value; draw(); };
+  view.querySelectorAll(".chip").forEach((c) => c.onclick = () => { filters[c.dataset.f] = !filters[c.dataset.f]; draw(); });
+  draw();
+}
+
+// ---------- one bird ----------
+function birdView(b) {
+  document.title = b.common;
+  const n = b.notes, s = b.season, c = b.conservation || {};
+  const st = status(s);
+  const photos = b.photos.map((p) => `<figure><img src="${esc(p.url)}" alt="${esc(b.common)}">
+    <figcaption>${p.sex ? `<b>${p.sex === "male" ? "Male" : "Female"}</b> · ` : ""}<a href="${esc(p.source_url)}" target="_blank">${esc(p.attribution || "iNaturalist")}</a></figcaption></figure>`).join("");
+  const calls = b.calls.map((x) => `<div><audio controls preload="none" src="${esc(x.src)}"></audio>
+    <div class="muted"><a href="${esc(x.page_url)}" target="_blank">${esc(x.recordist)}</a>${x.location ? ", " + esc(x.location) : ""}</div></div>`).join("");
+  const cons = (v) => v ? `<span class="${THREATENED.includes(v) ? "threat" : ""}">${esc(v)}</span>` : '<span class="muted">not listed</span>';
+  const fact = (label, v) => v ? `<dt>${label}</dt><dd>${esc(v)}</dd>` : "";
+  const bars = s && s.kind && s.kind !== "unknown" ? `<div class="months">${s.index.map((v, i) =>
+      `<div class="${i === MONTH ? "now" : ""}"><span class="${s.present[i] ? "" : "off"}" style="height:${Math.max(2, 40 * v)}px"></span>${MONTHS[i][0]}</div>`).join("")}</div>
+      <div class="muted">How likely it is to be seen each month${s.source === "tasmania" ? ", across Tasmania" : ", around here"}</div>` : "";
+  const links = [["wikipedia", "Wikipedia"], ["birdlife", "BirdLife Australia"], ["xenocanto", "More calls"]]
+    .filter(([k]) => b.links[k]).map(([k, l]) => `<a href="${esc(b.links[k])}" target="_blank">${l}</a>`).join("");
+  view.innerHTML = `<p class="muted"><a href="#/" onclick="history.length > 1 && (event.preventDefault(), history.back())">← Back</a></p>
+    <h1>${esc(b.common)}</h1>
+    <div class="sci">${esc(b.sci)}${b.family ? " · " + esc(b.family) : ""}</div>
+    <div style="margin-top:6px">${badges(b)}</div>
+    <div class="pics">${photos || '<span class="muted">No photo</span>'}</div>
+    ${b.sexes_look_alike ? '<div class="muted">Males and females look alike.</div>' : ""}
+    ${calls ? `<h3>Its call</h3>${calls}` : ""}
+    <dl>${fact("Habitat", n.habitat)}${fact("Diet", n.diet)}${fact("Social life", n.social)}${fact("Fun fact", n.fun_fact)}
+      ${s ? `<dt>When it's here</dt><dd>${esc(s.summary)}${st ? ` · <b>${STATUS_TEXT[st]}</b>` : ""}</dd>` : ""}
+      <dt>Conservation</dt><dd>Worldwide: ${cons(c.worldwide_iucn)} · Australia: ${cons(c.australia_epbc)} · Tasmania: ${cons(c.tasmania)}
+      ${c.listed_subspecies ? `<br><span class="muted">The listing is for the ${esc(c.listed_subspecies)}.</span>` : ""}</dd></dl>
+    ${bars}
+    ${b.map ? `<h3>Where it's been recorded</h3><a href="${esc(b.map_page)}" target="_blank"><img class="map" src="${esc(b.map)}" alt="Distribution map"></a>
+      <div class="muted">Map: Atlas of Living Australia</div>` : ""}
+    <p class="links">${links}</p>`;
+  view.querySelectorAll("audio").forEach((a) => a.addEventListener("play", () =>
+    view.querySelectorAll("audio").forEach((o) => o !== a && o.pause())));
+  scrollTo(0, 0);
+}
+
+// ---------- seasons ----------
+function seasonsView() {
+  document.title = "Seasons";
+  const groups = { arriving: [], arrived: [], leaving: [], here: [], away: [] };
+  for (const b of birds) { const st = status(b.season); if (st) groups[st].push(b); }
+  const section = (key, title, blurb) => `<h2>${title} <span class="muted">(${groups[key].length})</span></h2>
+    <p class="muted">${blurb}</p>${groups[key].length ? `<div class="grid">${groups[key].map((b) => card(b, b.season.summary)).join("")}</div>`
+      : '<div class="panel muted">None this month.</div>'}`;
+  const cal = (kind, title) => {
+    const rows = birds.filter((b) => b.season && b.season.kind === kind);
+    if (!rows.length) return "";
+    rows.sort((a, b) => (kind === "summer" ? (a.season.arrive + 6) % 12 - (b.season.arrive + 6) % 12 : a.season.arrive - b.season.arrive)
+                        || a.common.localeCompare(b.common));
+    return `<h3>${title} <span class="muted">(${rows.length})</span></h3><div class="panel" style="padding:8px"><table class="cal">
+      <tr><th></th>${MONTHS.map((m, i) => `<th class="${i === MONTH ? "now" : ""}">${m[0]}</th>`).join("")}</tr>
+      ${rows.map((b) => `<tr><td class="name"><a href="#/bird/${b.slug}">${esc(b.common)}</a></td>${b.season.index.map((v, i) =>
+        `<td class="${i === MONTH ? "now" : ""} ${b.season.present[i] && kind !== "partly" ? "in" : ""}"><i style="opacity:${(0.08 + 0.92 * v).toFixed(2)}"></i></td>`).join("")}</tr>`).join("")}
+      </table></div>`;
+  };
+  view.innerHTML = `<h1>Seasonal birds</h1>
+    <p class="sub">Who's arriving, here and leaving in ${MONTH_NAME}. <a href="quiz.html#seasonal">Learn their calls →</a></p>
+    ${section("arriving", "Arriving soon", "Usually turn up in the next couple of months.")}
+    ${section("arrived", "Just arrived", "Visitors whose season has just started.")}
+    ${section("leaving", "Leaving or going quiet soon", "Some leave; others, like cuckoos, just stop calling.")}
+    <h2>Also here now</h2><div class="panel">${groups.here.map((b) => `<a href="#/bird/${b.slug}">${esc(b.common)}</a>`).join(" · ") || "None"}</div>
+    <h2>The year at a glance</h2><p class="muted">Darker: more likely to be seen. Outlined: the months it's usually here.</p>
+    ${cal("summer", "Summer visitors")}${cal("winter", "Winter visitors")}${cal("partly", "Here all year, but more often in some months")}`;
+  scrollTo(0, 0);
+}
+
+function route() {
+  const h = location.hash;
+  if (h.startsWith("#/bird/") && bySlug[h.slice(7)]) birdView(bySlug[h.slice(7)]);
+  else if (h.startsWith("#/seasons")) seasonsView();
+  else listView();
+}
+addEventListener("hashchange", route);
+route();
+</script>
+</body>
+</html>

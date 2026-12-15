@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bird quiz</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#2f6b4f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+<style>main { padding-top: 16px; }</style>
+<style>
+  :root {
+    --bg: #f6f4ee; --card: #ffffff; --ink: #1f2a24; --muted: #66706a;
+    --line: #dcd8cc; --accent: #2f6b4f; --accent-ink: #ffffff;
+    --right: #2e7d4f; --right-bg: #e3f2e8; --wrong: #b3412f; --wrong-bg: #f8e4e0;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  h2 { font-size: 1.2rem; margin: 0 0 12px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+           padding: 20px; margin-bottom: 16px; }
+  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .mode { text-align: left; padding: 18px; border: 2px solid var(--line); border-radius: 12px;
+          background: var(--card); cursor: pointer; font: inherit; color: inherit; }
+  .mode[aria-pressed="true"] { border-color: var(--accent); background: #eef5f0; }
+  .mode b { display: block; font-size: 1.1rem; margin-bottom: 4px; }
+  .mode span { color: var(--muted); font-size: .9rem; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 16px; }
+  .row label.title { width: 100%; font-weight: 600; font-size: .95rem; }
+  .chip { border: 1px solid var(--line); background: var(--card); border-radius: 999px;
+          padding: 6px 14px; cursor: pointer; font: inherit; color: inherit; }
+  .chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .check { display: flex; gap: 8px; align-items: center; margin-top: 16px; cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 10px;
+                   padding: 12px 22px; font: inherit; font-weight: 600; cursor: pointer; }
+  button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent);
+                     border-radius: 10px; padding: 10px 18px; font: inherit; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;
+         color: var(--muted); font-size: .95rem; }
+  .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin-bottom: 16px; }
+  .bar > div { height: 100%; background: var(--accent); transition: width .3s; }
+  .stage { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .photo { width: 100%; max-height: 420px; object-fit: contain; border-radius: 10px; background: #e9e6dc; }
+  .credit { font-size: .78rem; color: var(--muted); text-align: center; }
+  .credit a { color: inherit; }
+  .play { width: 96px; height: 96px; border-radius: 50%; border: 0; background: var(--accent);
+          color: #fff; font-size: 2.2rem; cursor: pointer; display: grid; place-items: center; }
+  .play.playing { animation: pulse 1.2s infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 14px rgba(47,107,79,.15); } }
+  .wave { font-size: .9rem; color: var(--muted); }
+  .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+  .choice { text-align: left; padding: 14px 16px; border: 2px solid var(--line); border-radius: 10px;
+            background: var(--card); font: inherit; cursor: pointer; color: inherit; }
+  .choice:hover:not(:disabled) { border-color: var(--accent); }
+  .choice kbd { color: var(--muted); font-size: .8rem; margin-right: 8px; font-family: inherit; }
+  .choice.right { border-color: var(--right); background: var(--right-bg); }
+  .choice.wrong { border-color: var(--wrong); background: var(--wrong-bg); }
+  .choice:disabled { cursor: default; }
+  .reveal { margin-top: 16px; display: grid; grid-template-columns: 160px 1fr; gap: 16px; align-items: start; }
+  .reveal img { width: 160px; height: 160px; object-fit: cover; border-radius: 10px; }
+  .verdict { font-weight: 700; font-size: 1.1rem; }
+  .verdict.right { color: var(--right); } .verdict.wrong { color: var(--wrong); }
+  .sci { font-style: italic; color: var(--muted); }
+  .badge { display: inline-block; font-size: .75rem; background: #fff3cd; border: 1px solid #e8d48a;
+           border-radius: 6px; padding: 0 6px; margin-left: 6px; vertical-align: middle; }
+  .badge.intro { background: #eceae4; border-color: #cfcabd; color: #55524a; }
+  .links a { margin-right: 12px; color: var(--accent); font-size: .9rem; }
+  .score { font-size: 2.4rem; font-weight: 700; margin: 0; }
+  ul.missed { padding: 0; list-style: none; display: grid; gap: 8px; }
+  ul.missed li { display: flex; gap: 12px; align-items: center; }
+  ul.missed img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; }
+  .muted { color: var(--muted); font-size: .9rem; }
+  .hidden { display: none !important; }
+  @media (max-width: 560px) {
+    .modes, .choices { grid-template-columns: 1fr; }
+    .reveal { grid-template-columns: 1fr; } .reveal img { width: 100%; height: 220px; }
+  }
+</style>
+</head>
+<body>
+<nav class="topnav" id="nav"></nav>
+<main>
+  <h1>Bird quiz</h1>
+  <p class="sub" id="subtitle">Learn the birds around you.</p>
+
+  <!-- Setup -->
+  <section id="setup">
+    <div class="panel">
+      <h2>What do you want to practise?</h2>
+      <div class="modes">
+        <button class="mode" data-mode="calls" aria-pressed="true">
+          <b>🔊 Bird calls</b><span>Listen to a call and pick the bird.</span>
+        </button>
+        <button class="mode" data-mode="photos" aria-pressed="false">
+          <b>📷 Pictures</b><span>See a photo and pick the bird.</span>
+        </button>
+      </div>
+      <div class="row" id="poolRow"><label class="title">Which birds</label></div>
+      <div class="row" id="lenRow"><label class="title">Questions</label></div>
+      <label class="check"><input type="checkbox" id="similar" checked>
+        Make it harder: include look-alike or related birds as wrong answers</label>
+      <div class="row" style="margin-top:20px">
+        <button class="primary" id="startBtn">Start</button>
+        <span class="muted" id="poolNote"></span>
+      </div>
+    </div>
+    <p class="muted" id="statsNote"></p>
+  </section>
+
+  <!-- Question -->
+  <section id="quiz" class="hidden">
+    <div class="top"><span id="qNum"></span><span id="qScore"></span></div>
+    <div class="bar"><div id="qBar"></div></div>
+    <div class="panel">
+      <div class="stage" id="stage"></div>
+      <div class="choices" id="choices"></div>
+      <div id="reveal"></div>
+      <div class="row" style="justify-content:space-between">
+        <button class="secondary" id="quitBtn">End quiz</button>
+        <button class="primary hidden" id="nextBtn">Next ›</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Results -->
+  <section id="results" class="hidden">
+    <div class="panel">
+      <p class="score" id="finalScore"></p>
+      <p id="finalMsg"></p>
+      <div id="missedBox"></div>
+      <div class="row">
+        <button class="primary" id="againBtn">Play again</button>
+        <button class="secondary hidden" id="practiseBtn">Practise the ones I missed</button>
+        <button class="secondary" id="menuBtn">Change settings</button>
+      </div>
+    </div>
+  </section>
+
+  <p class="muted" id="footer"></p>
+</main>
+
+<script src="quiz_data.js"></script>
+<script>
+"use strict";
+const DATA = window.QUIZ_DATA;
+const $ = (id) => document.getElementById(id);
+const CLIP_SECONDS = 12;
+
+if (!DATA) {
+  document.querySelector("main").innerHTML =
+    "<h1>Bird quiz</h1><div class='panel'>The quiz data isn't built yet. Run " +
+    "<code>python scripts\\build_quiz.py</code> first, then reload this page.</div>";
+  throw new Error("no quiz data");
+}
+
+// ---------- settings ----------
+const settings = { mode: "calls", pool: 0, length: 10, similar: true };
+const POOLS = { calls: [10, 25, 0, "season"], photos: [25, 50, 0, "season"] };   // 0 = all
+const MONTH = new Date().getMonth();
+const MONTH_NAME = new Date().toLocaleString("en-AU", { month: "long" });
+
+// Visitors that are here this month, or due in the next two months
+function inSeason(b) {
+  const s = b.season || {};
+  if (s.kind !== "summer" && s.kind !== "winter") return false;
+  return s.present[MONTH] || ((s.arrive - MONTH + 12) % 12) <= 2;
+}
+const DEFAULT_POOL = { calls: 0, photos: 25 };
+const LENGTHS = [10, 20, 30];
+
+function birdsFor(mode) {
+  return mode === "calls" ? DATA.birds.filter(b => b.calls.length)
+                          : DATA.birds.filter(b => b.photos.length);
+}
+function pool() {
+  const all = birdsFor(settings.mode);     // already in "most often seen" order
+  if (settings.pool === "season") return all.filter(inSeason);
+  const main = all.filter(b => !b.extra);  // extra = only added for the seasonal quiz
+  return settings.pool ? main.slice(0, settings.pool) : main;
+}
+
+function chips(rowId, values, key, label) {
+  const row = $(rowId);
+  row.querySelectorAll(".chip").forEach(c => c.remove());
+  for (const v of values) {
+    const b = document.createElement("button");
+    b.className = "chip";
+    b.textContent = label(v);
+    b.setAttribute("aria-pressed", String(settings[key] === v));
+    b.onclick = () => { settings[key] = v; renderSetup(); };
+    row.appendChild(b);
+  }
+}
+
+function renderSetup() {
+  if (!POOLS[settings.mode].includes(settings.pool)) settings.pool = DEFAULT_POOL[settings.mode];
+  document.querySelectorAll(".mode").forEach(m =>
+    m.setAttribute("aria-pressed", String(m.dataset.mode === settings.mode)));
+  const main = birdsFor(settings.mode).filter(b => !b.extra).length;
+  chips("poolRow", POOLS[settings.mode].filter(v => v === 0 || v === "season" || v < main), "pool",
+        v => v === "season" ? `🍂 Seasonal birds now` : v ? `Top ${v} most common` : `All ${main}`);
+  chips("lenRow", LENGTHS, "length", v => String(v));
+  $("similar").checked = settings.similar;
+  const n = pool().length;
+  $("poolNote").textContent = settings.pool === "season"
+    ? `${n} visitors here in ${MONTH_NAME} or arriving soon` : `${n} birds in this quiz`;
+  const st = loadStats()[settings.mode] || {};
+  const known = pool().filter(b => mastered(st[b.sci])).length;
+  $("statsNote").textContent = known
+    ? `You've mastered ${known} of these ${n} birds (right the last 3 times).` : "";
+}
+
+document.querySelectorAll(".mode").forEach(m =>
+  m.onclick = () => {
+    if (settings.mode !== m.dataset.mode) settings.pool = DEFAULT_POOL[m.dataset.mode];
+    settings.mode = m.dataset.mode; renderSetup();
+  });
+$("similar").onchange = (e) => settings.similar = e.target.checked;
+
+// ---------- remembering how you're going (in this browser) ----------
+const STATS_KEY = "birdquiz.stats.v1";
+function loadStats() { try { return JSON.parse(localStorage.getItem(STATS_KEY)) || {}; } catch { return {}; } }
+function saveResult(mode, sci, ok) {
+  const s = loadStats();
+  s[mode] = s[mode] || {};
+  const r = s[mode][sci] || { right: 0, wrong: 0, recent: [] };
+  ok ? r.right++ : r.wrong++;
+  r.recent = [...r.recent, ok ? 1 : 0].slice(-5);
+  s[mode][sci] = r;
+  try { localStorage.setItem(STATS_KEY, JSON.stringify(s)); } catch {}
+}
+function mastered(r) { return r && r.recent.length >= 3 && r.recent.slice(-3).every(x => x); }
+
+// Birds you get wrong, or haven't seen yet, come up more often.
+function weight(r) {
+  if (!r) return 3;
+  if (mastered(r)) return 0.6;
+  const misses = r.recent.filter(x => !x).length;
+  return 1 + misses * 1.5;
+}
+
+function pickQuestions(birds, n) {
+  const st = loadStats()[settings.mode] || {};
+  const bag = birds.map(b => ({ b, w: weight(st[b.sci]) }));
+  const out = [];
+  while (out.length < n && bag.length) {
+    const total = bag.reduce((a, x) => a + x.w, 0);
+    let r = Math.random() * total, i = 0;
+    while ((r -= bag[i].w) > 0) i++;
+    out.push(bag.splice(i, 1)[0].b);
+    if (!bag.length && out.length < n) bag.push(...birds.map(b => ({ b, w: 1 })));  // small pools repeat
+  }
+  return out;
+}
+
+const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) {
+  const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+
+function wrongAnswers(answer, birds) {
+  const others = birds.filter(b => b.sci !== answer.sci && b.common !== answer.common);
+  let chosen = [];
+  if (settings.similar) {
+    const sameFamily = shuffle(others.filter(b => b.family && b.family === answer.family));
+    // also treat birds sharing the last word of the name as look-alikes (e.g. "...Honeyeater")
+    const last = answer.common.split(/[\s-]/).pop().toLowerCase();
+    const sameName = shuffle(others.filter(b => b.common.toLowerCase().endsWith(last)));
+    chosen = [...new Set([...sameFamily, ...sameName])].slice(0, 2);
+  }
+  for (const b of shuffle(others)) {
+    if (chosen.length >= 3) break;
+    if (!chosen.includes(b)) chosen.push(b);
+  }
+  return chosen;
+}
+
+// ---------- the quiz ----------
+let round = null;
+const audio = new Audio();
+let stopTimer = null;
+
+function start(birdsOverride) {
+  const birds = pool();
+  const qs = birdsOverride ? shuffle(birdsOverride) : pickQuestions(birds, settings.length);
+  round = { birds, qs, i: 0, score: 0, missed: [], answered: false };
+  show("quiz");
+  ask();
+}
+
+function show(id) {
+  for (const s of ["setup", "quiz", "results"]) $(s).classList.toggle("hidden", s !== id);
+  if (id !== "quiz") stopAudio();
+}
+
+function ask() {
+  const q = round.qs[round.i];
+  round.answered = false;
+  round.current = q;
+  $("qNum").textContent = `Question ${round.i + 1} of ${round.qs.length}`;
+  $("qScore").textContent = `Score ${round.score}`;
+  $("qBar").style.width = `${(round.i / round.qs.length) * 100}%`;
+  $("reveal").innerHTML = "";
+  $("nextBtn").classList.add("hidden");
+
+  const stage = $("stage");
+  stage.innerHTML = "";
+  if (settings.mode === "calls") {
+    round.call = pick(q.calls);
+    const btn = document.createElement("button");
+    btn.className = "play"; btn.id = "playBtn"; btn.title = "Play the call (space)";
+    btn.textContent = "▶";
+    btn.onclick = () => playCall(round.call);
+    const note = document.createElement("div");
+    note.className = "wave"; note.id = "playNote";
+    note.textContent = "Press play (or the space bar) to hear the call";
+    const other = document.createElement("button");
+    other.className = "secondary"; other.textContent = "Try a different recording";
+    other.disabled = q.calls.length < 2;
+    other.onclick = () => {
+      const rest = q.calls.filter(c => c !== round.call);
+      round.call = pick(rest); playCall(round.call);
+    };
+    stage.append(btn, note, other);
+    playCall(round.call);
+  } else {
+    round.photo = pick(q.photos);
+    const img = document.createElement("img");
+    img.className = "photo"; img.alt = "Which bird is this?";
+    img.src = round.photo.large_url || round.photo.url;
+    img.onerror = () => { if (img.src !== round.photo.url) img.src = round.photo.url; };
+    stage.append(img, credit(round.photo));
+  }
+
+  const opts = shuffle([q, ...wrongAnswers(q, round.birds)]);
+  const box = $("choices");
+  box.innerHTML = "";
+  opts.forEach((b, k) => {
+    const c = document.createElement("button");
+    c.className = "choice";
+    c.innerHTML = `<kbd>${k + 1}</kbd>${esc(b.common)}`;
+    c.onclick = () => answer(b, c);
+    c.dataset.sci = b.sci;
+    box.appendChild(c);
+  });
+}
+
+function credit(photo) {
+  const d = document.createElement("div");
+  d.className = "credit";
+  d.innerHTML = `Photo: ${esc(photo.attribution || "iNaturalist")} · ` +
+                `<a href="${attr(photo.source_url)}" target="_blank" rel="noopener">iNaturalist</a>`;
+  return d;
+}
+
+function playCall(call) {
+  stopAudio();
+  const btn = $("playBtn"), note = $("playNote");
+  const begin = () => {
+    try { audio.currentTime = call.start || 0; } catch {}
+    audio.play().then(() => {
+      btn && btn.classList.add("playing");
+      if (btn) btn.textContent = "■";
+      if (note) note.textContent = "Listening… (press again to stop)";
+      stopTimer = setTimeout(stopAudio, CLIP_SECONDS * 1000);
+    }).catch(() => { if (note) note.textContent = "Press play to hear the call"; });
+  };
+  if (btn) btn.onclick = () => audio.paused ? begin() : stopAudio();
+  if (audio.dataset.src !== call.src) {
+    audio.dataset.src = call.src;
+    audio.src = call.src;
+    audio.addEventListener("loadedmetadata", begin, { once: true });
+    audio.load();
+  } else begin();
+}
+
+function stopAudio() {
+  clearTimeout(stopTimer);
+  audio.pause();
+  const btn = $("playBtn"), note = $("playNote");
+  if (btn) { btn.classList.remove("playing"); btn.textContent = "▶"; }
+  if (note && round && !round.answered) note.textContent = "Press play (or the space bar) to hear it again";
+}
+
+function answer(chosen, el) {
+  if (round.answered) return;
+  round.answered = true;
+  const q = round.current, ok = chosen.sci === q.sci;
+  if (ok) round.score++; else round.missed.push(q);
+  saveResult(settings.mode, q.sci, ok);
+  document.querySelectorAll(".choice").forEach(c => {
+    c.disabled = true;
+    if (c.dataset.sci === q.sci) c.classList.add("right");
+  });
+  if (!ok) el.classList.add("wrong");
+  $("qScore").textContent = `Score ${round.score}`;
+
+  const photo = settings.mode === "photos" ? round.photo : (q.photos[0] || null);
+  const sexNote = settings.mode === "photos" && photo && photo.sex && !q.sexes_look_alike
+    ? ` <span class="muted">(this photo shows a ${photo.sex})</span>` : "";
+  let creditHtml = "";
+  if (settings.mode === "calls") {
+    const c = round.call;
+    creditHtml = `<div class="credit" style="text-align:left">Recording: ${esc(c.recordist)}, ` +
+      `${esc(c.location)} · <a href="${attr(c.page_url)}" target="_blank" rel="noopener">xeno-canto</a> · ` +
+      `<a href="${attr(c.licence)}" target="_blank" rel="noopener">licence</a></div>`;
+  }
+  const links = [
+    q.xc_species_url && `<a href="${attr(q.xc_species_url)}" target="_blank" rel="noopener">More calls</a>`,
+    q.wikipedia_url && `<a href="${attr(q.wikipedia_url)}" target="_blank" rel="noopener">Wikipedia</a>`,
+  ].filter(Boolean).join("");
+  $("reveal").innerHTML = `
+    <div class="reveal">
+      ${photo && settings.mode === "calls" ? `<img src="${attr(photo.url)}" alt="${attr(q.common)}">` : "<div></div>"}
+      <div>
+        <div class="verdict ${ok ? "right" : "wrong"}">${ok ? "✓ Correct!" : "✗ Not quite"}</div>
+        <div><b>${esc(q.common)}</b>${q.endemic ? '<span class="badge">Tasmanian endemic</span>' : ""}${q.introduced_from ? `<span class="badge intro">Introduced from ${esc(q.introduced_from)}</span>` : ""}${sexNote}</div>
+        <div class="sci">${esc(q.sci)}</div>
+        ${!ok ? `<div class="muted">You picked ${esc(chosen.common)}.</div>` : ""}
+        ${q.fun_fact ? `<p>${esc(q.fun_fact)}</p>` : ""}
+        <div class="links">${links}</div>
+        ${creditHtml}
+      </div>
+    </div>`;
+  if (settings.mode === "photos") $("reveal").querySelector(".reveal").style.gridTemplateColumns = "1fr";
+  const next = $("nextBtn");
+  next.textContent = round.i + 1 < round.qs.length ? "Next ›" : "See results";
+  next.classList.remove("hidden");
+  next.focus();
+}
+
+function next() {
+  stopAudio();
+  round.i++;
+  if (round.i < round.qs.length) ask(); else finish();
+}
+
+function finish() {
+  show("results");
+  const n = round.qs.length, s = round.score, pct = Math.round(100 * s / Math.max(1, n));
+  $("finalScore").textContent = `${s} / ${n}`;
+  $("finalMsg").textContent = pct === 100 ? "Perfect! 🎉" : pct >= 80 ? "Great listening!"
+    : pct >= 50 ? "Good going – keep practising." : "Early days – these get easier quickly.";
+  const missed = [...new Map(round.missed.map(b => [b.sci, b])).values()];
+  $("missedBox").innerHTML = missed.length ? `<h2>To practise</h2><ul class="missed">${
+    missed.map(b => `<li>${b.photos[0] ? `<img src="${attr(b.photos[0].url)}" alt="">` : ""}
+      <div><b>${esc(b.common)}</b><div class="sci">${esc(b.sci)}</div></div></li>`).join("")}</ul>` : "";
+  $("practiseBtn").classList.toggle("hidden", !missed.length);
+  round.missedUnique = missed;
+}
+
+$("startBtn").onclick = () => start();
+$("nextBtn").onclick = next;
+$("quitBtn").onclick = () => round.i > 0 || round.answered ? finish() : show("setup");
+$("againBtn").onclick = () => start();
+$("practiseBtn").onclick = () => start(round.missedUnique.flatMap(b => [b, b]).slice(0, 20));
+$("menuBtn").onclick = () => { show("setup"); renderSetup(); };
+
+document.addEventListener("keydown", (e) => {
+  if ($("quiz").classList.contains("hidden") || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/^[1-4]$/.test(e.key)) {
+    const c = document.querySelectorAll(".choice")[+e.key - 1];
+    if (c && !c.disabled) c.click();
+  } else if (e.key === "Enter" && round.answered) { e.preventDefault(); next(); }
+  else if (e.key === " " && settings.mode === "calls") {
+    e.preventDefault();
+    audio.paused ? playCall(round.call) : stopAudio();
+  }
+});
+
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function attr(s) { const u = String(s ?? ""); return /^(https?:|\.\.\/)/.test(u) ? esc(u) : "#"; }
+
+$("subtitle").textContent = `Learn the birds around ${DATA.location}.`;
+$("footer").innerHTML = `Calls from <a href="https://xeno-canto.org" target="_blank" rel="noopener">xeno-canto</a>, ` +
+  `photos from <a href="https://www.inaturalist.org" target="_blank" rel="noopener">iNaturalist</a> ` +
+  `(credited on each). Data built ${esc(DATA.built)}.`;
+if (location.hash === "#seasonal") settings.pool = "season";   // link from the Seasons page
+renderSetup();
+</script>
+<script src="app.js"></script>
+</body>
+</html>

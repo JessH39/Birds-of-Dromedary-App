@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#2f6b4f">
+<title>Local Birds</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<nav class="topnav" id="nav"></nav>
+<div class="wrap">
+  <h1 id="title">Local Birds</h1>
+  <p class="sub" id="count"></p>
+
+  <div class="tiles">
+    <a class="tile big" href="quiz.html"><b>❓ Quiz</b>Guess the bird from its call or a photo.</a>
+    <a class="tile" href="quiz.html#seasonal"><b>🍂 Seasonal birds quiz</b>Visitors here now or arriving soon.</a>
+    <a class="tile" href="birds.html"><b>🐦 Birds</b>Photos, calls, habitat, diet and more.</a>
+    <a class="tile" href="birds.html#/seasons"><b>📅 Seasons</b>Who's arriving, here and leaving this month.</a>
+  </div>
+
+  <div class="panel" id="offline">
+    <b>Use it without signal</b>
+    <p class="muted" id="offlineText">Checking what's saved on this phone…</p>
+    <div class="progress hidden" id="bar"><div></div></div>
+    <button class="btn hidden" id="saveBtn">Download for offline use</button>
+  </div>
+
+  <div class="panel hidden" id="installPanel">
+    <b>Add it to your home screen</b>
+    <p class="muted">So it opens like any other app.</p>
+    <button class="btn install-btn hidden" onclick="installApp()">Install app</button>
+    <p class="muted" id="installHint">In Chrome, tap the ⋮ menu, then <b>Install app</b> (or <b>Add to Home screen</b>).</p>
+  </div>
+
+  <p class="muted" style="margin-top:24px">Photos from iNaturalist, calls from xeno-canto and maps from the
+    Atlas of Living Australia, each credited where it's shown. Bird lists from the Atlas of Living
+    Australia, eBird and BirdLife Australia's Birdata.</p>
+</div>
+<script src="birds_data.js"></script>
+<script src="app.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+$("title").textContent = "Birds of " + BIRDS.location;
+$("count").textContent = `${BIRDS.birds.length} local birds · updated ${BIRDS.built.replace(/(\d{4})(\d\d)(\d\d)/, "$3/$2/$1")}`;
+document.title = "Birds of " + BIRDS.location;
+
+const standalone = matchMedia("(display-mode: standalone)").matches;
+if (!standalone) $("installPanel").classList.remove("hidden");
+
+const mb = (b) => `${Math.round(b / 1e6)} MB`;
+async function refresh() {
+  if (!("caches" in window)) { $("offlineText").textContent = "This browser can't save the app for offline use."; return; }
+  const { list, missing } = await offlineStatus();
+  if (!list) { $("offlineText").textContent = "You're offline. Everything you've opened before still works."; return; }
+  if (!missing.length) {
+    $("offlineText").textContent = "✅ Everything is saved on this phone: the quiz, photos and calls work without signal.";
+    $("saveBtn").classList.add("hidden");
+  } else {
+    $("offlineText").textContent = missing.length === list.files.length
+      ? `Download all the photos, calls and maps (about ${mb(list.bytes)}) so the app works anywhere. Best done on Wi-Fi.`
+      : `${missing.length} photos and calls still to download (new or updated birds).`;
+    $("saveBtn").classList.remove("hidden");
+  }
+}
+$("saveBtn").onclick = async () => {
+  $("saveBtn").disabled = true;
+  $("bar").classList.remove("hidden");
+  try {
+    const failed = await saveForOffline((done, total) => {
+      $("bar").firstElementChild.style.width = `${(100 * done / total).toFixed(1)}%`;
+      $("offlineText").textContent = `Downloading… ${done} of ${total}`;
+    });
+    $("bar").classList.add("hidden");
+    $("saveBtn").disabled = false;
+    await refresh();
+    if (failed) $("offlineText").textContent += ` (${failed} didn't download: tap again to retry.)`;
+  } catch (e) {
+    $("offlineText").textContent = e.message; $("saveBtn").disabled = false;
+  }
+};
+refresh();
+</script>
+</body>
+</html>
