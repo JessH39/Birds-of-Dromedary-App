@@ -40,7 +40,7 @@ function status(s) {
 }
 const thumb = (b) => b.photos[0] ? `<img src="${esc(b.photos[0].url)}" alt="" loading="lazy">` : "<img alt=''>";
 const card = (b, line) => `<a class="bcard" href="#/bird/${b.slug}">${thumb(b)}
-  <div class="t"><b>${esc(b.common)}</b><span class="s">${esc(line ?? b.sci)}</span></div></a>`;
+  <div class="t"><b>${loadSeen()[b.sci] ? "✓ " : ""}${esc(b.common)}</b><span class="s">${esc(line ?? b.sci)}</span></div></a>`;
 function badges(b) {
   let h = "";
   if (b.endemic) h += '<span class="badge">Tasmanian endemic</span>';
@@ -97,6 +97,7 @@ function birdView(b) {
     <h1>${esc(b.common)}</h1>
     <div class="sci">${esc(b.sci)}${b.family ? " · " + esc(b.family) : ""}</div>
     <div style="margin-top:6px">${badges(b)}</div>
+    <div class="seenbtn" id="seenbtn"></div>
     <div class="pics">${photos || '<span class="muted">No photo</span>'}</div>
     ${b.sexes_look_alike ? '<div class="muted">Males and females look alike.</div>' : ""}
     ${calls ? `<h3>Its call</h3>${calls}` : ""}
@@ -108,9 +109,27 @@ function birdView(b) {
     ${b.map ? `<h3>Where it's been recorded</h3><a href="${esc(b.map_page)}" target="_blank"><img class="map" src="${esc(b.map)}" alt="Distribution map"></a>
       <div class="muted">Map: Atlas of Living Australia</div>` : ""}
     <p class="links">${links}</p>`;
+  drawSeen(b);
   view.querySelectorAll("audio").forEach((a) => a.addEventListener("play", () =>
     view.querySelectorAll("audio").forEach((o) => o !== a && o.pause())));
   scrollTo(0, 0);
+}
+
+// the "Seen it" tick for the checklist
+function drawSeen(b) {
+  const box = document.getElementById("seenbtn");
+  const d = loadSeen()[b.sci];
+  box.classList.toggle("on", !!d);
+  box.innerHTML = `<button class="tick" aria-label="${d ? "Untick" : "Tick"} ${esc(b.common)}">${d ? "✓" : ""}</button>
+    <span style="flex:1">${d ? `<b>Seen</b> on <input type="date" value="${d}" max="${today()}">`
+                             : `Seen it? <span class="muted">Tick it off your <a href="checklist.html">checklist</a>.</span>`}</span>`;
+  box.querySelector(".tick").onclick = () => {
+    if (d && !confirm(`Untick ${b.common}?`)) return;
+    setSeen(b.sci, d ? null : today());
+    drawSeen(b);
+  };
+  const date = box.querySelector("input[type=date]");
+  if (date) date.onchange = () => date.value && setSeen(b.sci, date.value);
 }
 
 // ---------- seasons ----------

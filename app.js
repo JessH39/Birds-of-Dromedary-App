@@ -3,7 +3,7 @@
   const page = location.pathname.split("/").pop() || "index.html";
   const seasons = page === "birds.html" && location.hash.startsWith("#/seasons");
   const links = [["index.html", "Home"], ["quiz.html", "Quiz"], ["birds.html", "Birds"],
-                 ["birds.html#/seasons", "Seasons"]];
+                 ["birds.html#/seasons", "Seasons"], ["checklist.html", "Checklist"]];
   const nav = document.getElementById("nav");
   if (nav) {
     nav.innerHTML = links.map(([href, label]) => {
@@ -17,6 +17,33 @@
   }
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 })();
+
+// ---------- the checklist: birds you've seen, kept on this phone ----------
+const SEEN_KEY = "birds.checklist.v1";     // {"Genus species": "2026-12-15", ...}
+function loadSeen() { try { return JSON.parse(localStorage.getItem(SEEN_KEY)) || {}; } catch { return {}; } }
+function saveSeen(seen) {
+  localStorage.setItem(SEEN_KEY, JSON.stringify(seen));
+  // ask the phone not to clear this data when it's short of space
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+}
+function setSeen(sci, date) {      // date "YYYY-MM-DD", or null to untick
+  const seen = loadSeen();
+  if (date) seen[sci] = date; else delete seen[sci];
+  saveSeen(seen);
+}
+function today() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function niceDate(iso) {
+  return new Date(iso + "T12:00").toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
+}
+// How common a bird is, from the share of Birdata surveys nearby that recorded it
+const COMMONNESS = [[0.05, "Common", "On 5% or more of local bird surveys"],
+                    [0.01, "Fairly common", "On 1–5% of surveys"],
+                    [0.001, "Uncommon", "On 0.1–1% of surveys"],
+                    [-1, "Rare", "Hardly ever reported nearby: a real find"]];
+const commonness = (b) => COMMONNESS.find(([min]) => (b.rate || 0) >= min);
 
 // ---------- saving everything for offline use ----------
 const OFFLINE_KEY = "birds.offline.version";

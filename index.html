@@ -21,6 +21,7 @@
     <a class="tile" href="quiz.html#seasonal"><b>🍂 Seasonal birds quiz</b>Visitors here now or arriving soon.</a>
     <a class="tile" href="birds.html"><b>🐦 Birds</b>Photos, calls, habitat, diet and more.</a>
     <a class="tile" href="birds.html#/seasons"><b>📅 Seasons</b>Who's arriving, here and leaving this month.</a>
+    <a class="tile" href="checklist.html"><b>✅ My checklist</b><span id="checkNote">Tick off every bird you see.</span></a>
   </div>
 
   <div class="panel" id="offline">
@@ -84,6 +85,8 @@ $("saveBtn").onclick = async () => {
   }
 };
 refresh();
+const nSeen = Object.keys(loadSeen()).length;
+if (nSeen) $("checkNote").textContent = `${nSeen} of ${BIRDS.birds.length} birds seen so far.`;
 </script>
 </body>
 </html>

@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#2f6b4f">
+<title>My checklist</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+<style>
+  .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--ink); color:#fff;
+           padding:10px 16px; border-radius:999px; font-size:.95rem; box-shadow:0 4px 14px rgba(0,0,0,.25);
+           opacity:0; transition:opacity .25s; pointer-events:none; max-width:92%; text-align:center; }
+  .toast.show { opacity:1; }
+  .next a { display:inline-block; margin:3px 6px 3px 0; }
+</style>
+</head>
+<body>
+<nav class="topnav" id="nav"></nav>
+<div class="wrap">
+  <h1>My checklist</h1>
+  <p class="sub">Tick each bird when you see it. They're listed from most to least common around here.</p>
+
+  <div class="panel">
+    <div class="goal"><span><b id="nSeen">0</b> of <span id="nAll"></span> birds seen</span><span class="muted" id="pct"></span></div>
+    <div class="progress big"><div id="bar"></div></div>
+    <div class="muted" id="extra"></div>
+  </div>
+
+  <div class="panel next" id="nextPanel">
+    <b>Most likely next finds</b>
+    <div class="muted">The commonest birds you haven't ticked yet that are around this month.</div>
+    <div id="next" style="margin-top:6px"></div>
+  </div>
+
+  <input type="search" id="q" placeholder="Find a bird…">
+  <div class="chips">
+    <button class="chip" data-show="all">All</button>
+    <button class="chip" data-show="todo">Still to find</button>
+    <button class="chip" data-show="seen">Seen</button>
+    <button class="chip" data-show="endemic">Endemics</button>
+  </div>
+  <div id="list"></div>
+
+  <div class="panel" style="margin-top:28px">
+    <b>Keep your list safe</b>
+    <p class="muted">Your ticks are saved on this phone only. Save a backup file now and then
+      (for example to Google Drive), so you can put them back if the app is ever removed.</p>
+    <button class="btn secondary" id="backupBtn">Save a backup</button>
+    <button class="btn secondary" id="restoreBtn">Restore from a backup</button>
+    <input type="file" id="restoreFile" accept=".json,application/json" class="hidden">
+    <p class="muted" id="backupNote"></p>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script src="birds_data.js"></script>
+<script src="app.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const MONTH = new Date().getMonth();
+const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+const birds = BIRDS.birds;                 // already most common first
+let show = "all";
+
+// Is the bird likely to be around this month? (visitors are away part of the year)
+function around(b) {
+  const s = b.season || {};
+  return !(s.kind === "summer" || s.kind === "winter") || s.present[MONTH];
+}
+function awayNote(b) {
+  const s = b.season || {};
+  if ((s.kind === "summer" || s.kind === "winter") && !s.present[MONTH])
+    return `Away now: usually back in ${MONTHS[s.arrive]}`;
+  return "";
+}
+
+function draw() {
+  const seen = loadSeen();
+  const nSeen = birds.filter((b) => seen[b.sci]).length;
+  $("nSeen").textContent = nSeen;
+  $("nAll").textContent = birds.length;
+  $("pct").textContent = `${Math.round(100 * nSeen / birds.length)}%`;
+  $("bar").style.width = `${100 * nSeen / birds.length}%`;
+  const end = birds.filter((b) => b.endemic);
+  const year = String(new Date().getFullYear());
+  const thisYear = Object.values(seen).filter((d) => d.startsWith(year)).length;
+  $("extra").textContent = `Tasmanian endemics: ${end.filter((b) => seen[b.sci]).length} of ${end.length}` +
+    (thisYear ? ` · ${thisYear} ticked in ${year}` : "");
+
+  const next = birds.filter((b) => !seen[b.sci] && around(b)).slice(0, 6);
+  $("nextPanel").classList.toggle("hidden", !next.length);
+  $("next").innerHTML = next.map((b) => `<a href="birds.html#/bird/${b.slug}">${esc(b.common)}</a>`).join(" · ");
+
+  const q = $("q").value.trim().toLowerCase();
+  const keep = (b) => (!q || (b.common + " " + b.sci).toLowerCase().includes(q)) &&
+    (show === "all" || (show === "todo" && !seen[b.sci]) || (show === "seen" && seen[b.sci]) ||
+     (show === "endemic" && b.endemic));
+  let html = "";
+  for (const [min, name, blurb] of COMMONNESS) {
+    const tier = birds.filter((b) => commonness(b)[0] === min);
+    const shown = tier.filter(keep);
+    if (!shown.length) continue;
+    html += `<div class="tier"><h2>${name}</h2><span class="muted">${tier.filter((b) => seen[b.sci]).length} of ${tier.length} seen</span></div>
+      <p class="muted" style="margin:0 0 6px">${blurb}</p><ul class="clist">` +
+      shown.map((b) => {
+        const d = seen[b.sci];
+        const note = d ? `Seen ${niceDate(d)}` : (awayNote(b) || (b.endemic ? "Tasmanian endemic" : b.family));
+        return `<li class="${d ? "seen" : ""}" data-sci="${esc(b.sci)}">
+          <span class="no">${b.rank}</span>
+          ${b.photos[0] ? `<img src="${esc(b.photos[0].url)}" alt="" loading="lazy">` : "<img alt=''>"}
+          <span class="nm"><a href="birds.html#/bird/${b.slug}">${esc(b.common)}</a><small>${esc(note)}</small></span>
+          ${b.calls.length ? `<button class="play${playing === b.sci ? " on" : ""}" aria-label="Play the call of ${esc(b.common)}">${playing === b.sci ? "■" : "▶"}</button>` : ""}
+          <button class="tick" aria-label="${d ? "Seen" : "Not seen yet"}: ${esc(b.common)}">${d ? "✓" : ""}</button></li>`;
+      }).join("") + "</ul>";
+  }
+  $("list").innerHTML = html || '<div class="panel muted">No birds match.</div>';
+  document.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", c.dataset.show === show));
+}
+
+function toast(msg) {
+  $("toast").textContent = msg;
+  $("toast").classList.add("show");
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => $("toast").classList.remove("show"), 2600);
+}
+
+// ---------- hearing a bird's call ----------
+const player = new Audio();
+let playing = null;                 // the bird whose call is playing
+const nextCall = {};                // play a different recording each time
+function stopCall() {
+  player.pause();
+  playing = null;
+  document.querySelectorAll(".clist .play.on").forEach((p) => { p.classList.remove("on"); p.textContent = "▶"; });
+}
+player.onended = stopCall;
+player.onerror = () => { stopCall(); toast("Couldn't play that call: try again with signal."); };
+$("list").addEventListener("click", (e) => {
+  const btn = e.target.closest(".play");
+  if (!btn) return;
+  const sci = btn.closest("li").dataset.sci;
+  const wasThis = playing === sci;
+  stopCall();
+  if (wasThis) return;
+  const b = birds.find((x) => x.sci === sci);
+  const i = nextCall[sci] || 0;
+  nextCall[sci] = (i + 1) % b.calls.length;
+  player.src = b.calls[i].src;
+  player.play().catch(() => {});
+  playing = sci;
+  btn.classList.add("on");
+  btn.textContent = "■";
+});
+
+$("list").addEventListener("click", (e) => {
+  const btn = e.target.closest(".tick");
+  if (!btn) return;
+  const sci = btn.closest("li").dataset.sci;
+  const b = birds.find((x) => x.sci === sci);
+  const seen = loadSeen();
+  if (seen[sci]) {
+    if (!confirm(`Untick ${b.common}? (You ticked it on ${niceDate(seen[sci])}.)`)) return;
+    setSeen(sci, null);
+  } else {
+    setSeen(sci, today());
+    const n = Object.keys(loadSeen()).length;
+    const milestone = [10, 25, 50, 75, 100, 125, 150, 175].includes(n) || n === birds.length;
+    toast(n === birds.length ? `🏆 Every one of the ${n} birds! Amazing.` :
+          milestone ? `🎉 ${n} birds seen! Keep going.` : `✓ ${b.common} ticked · ${n} of ${birds.length}`);
+  }
+  draw();
+});
+$("q").oninput = draw;
+document.querySelectorAll(".chip").forEach((c) => c.onclick = () => { show = c.dataset.show; draw(); });
+
+// ---------- backup and restore ----------
+$("backupBtn").onclick = () => {
+  const data = JSON.stringify({ app: "local-birds-checklist", saved: today(), seen: loadSeen() }, null, 1);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([data], { type: "application/json" }));
+  a.download = `bird-checklist-${today()}.json`;
+  a.click();
+  $("backupNote").textContent = "Saved to your Downloads.";
+};
+$("restoreBtn").onclick = () => $("restoreFile").click();
+$("restoreFile").onchange = async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    const incoming = data.seen || {};
+    const seen = loadSeen();
+    let added = 0;
+    for (const [sci, d] of Object.entries(incoming)) {
+      if (!/^\d{4}-\d\d-\d\d$/.test(d)) continue;
+      if (!seen[sci]) added++;
+      if (!seen[sci] || d < seen[sci]) seen[sci] = d;      // keep the first time you saw it
+    }
+    saveSeen(seen);
+    $("backupNote").textContent = `Restored: ${added} bird${added === 1 ? "" : "s"} added from the backup.`;
+    draw();
+  } catch {
+    $("backupNote").textContent = "That file isn't a checklist backup.";
+  }
+  e.target.value = "";
+};
+
+draw();
+</script>
+</body>
+</html>
